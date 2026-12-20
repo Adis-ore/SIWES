@@ -1,0 +1,55 @@
+import { GROUP_BY_KEY, isReportMode, isVisible, needsFigureInfo } from '../config/form.js'
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
+
+const REQUIRED_MESSAGES = {
+  service: 'Please choose what you need.',
+  fullName: 'Please enter your full name.',
+  matric: 'Please enter your matric number.',
+  department: 'Please choose your department.',
+  email: 'Please enter your email address.',
+  whatsapp: 'Please enter your WhatsApp number.',
+}
+
+/** Text fields. Returns { fieldName: message }; empty object means OK. */
+export function validateStep(step, answers) {
+  const report = isReportMode(answers)
+  const errors = {}
+  for (const f of step.items || []) {
+    if (f.kind || !isVisible(f, report)) continue
+    const value = String(answers[f.name] ?? '').trim()
+    if (f.required && !value) {
+      errors[f.name] = REQUIRED_MESSAGES[f.name] || `Please fill in "${f.label}".`
+      continue
+    }
+    if (!value) continue
+    if (f.type === 'email' && !EMAIL_RE.test(value)) errors[f.name] = "That email doesn't look right. Check for typos."
+    if (f.type === 'tel') {
+      const digits = value.replace(/\D/g, '')
+      if (digits.length < 10 || digits.length > 15) errors[f.name] = 'Enter a valid number, e.g. 08031234567 or +2348031234567.'
+    }
+  }
+  if (step.id === 'basics' && answers.startDate && answers.endDate && answers.endDate < answers.startDate) {
+    errors.endDate = "The end date can't be before the start date."
+  }
+  return errors
+}
+
+/**
+ * Photos step (report mode only has rules).
+ * Returns { 'group:<key>': msg, 'caption:<id>': msg, 'activity:<id>': msg, logbookComplete: msg }.
+ */
+export function validatePhotos(files, answers) {
+  const report = isReportMode(answers)
+  const errors = {}
+  if (!report) return errors
+  if (!files.some((f) => f.group === 'logbook')) errors['group:logbook'] = 'Your report needs your logbook. Please add photos of all its pages.'
+  else if (answers.logbookComplete !== 'Yes') errors.logbookComplete = 'Please confirm you have added every page of your logbook.'
+  for (const f of files) {
+    const group = GROUP_BY_KEY[f.group]
+    if (!group || !needsFigureInfo(group, report)) continue
+    if (!String(f.caption || '').trim()) errors[`caption:${f.id}`] = 'Add a caption for this photo.'
+    if (!f.activity) errors[`activity:${f.id}`] = 'Choose which activity this photo shows.'
+  }
+  return errors
+}
