@@ -14,7 +14,7 @@ Answers go to a Google Sheet, photos go to Google Drive, and a copy of each subm
 | --- | --- |
 | Google Sheet ID | `1mEWIKPAl_tEV1Dpsv-zCyEqbWgfksHUZs8bSdZuggvc` (tab: **Submissions**) |
 | Drive folder ID | `1hcth8NK0m1tjCLNJM04C8MSb2ESpt3L4` |
-| Apps Script web app | `https://script.google.com/macros/s/AKfycbyPyklUItEiqrxsRmDJi4sMU0aKtdtJnRb0F1IG4XWvHzoXRjqntnVvHYZh3xaKedHj/exec` |
+| Apps Script web app | `https://script.google.com/macros/s/AKfycbydz3naw_neZC4u2IVNaYiJf3_y9eM2sZq8d6M0c6RzcJkZLebS9WiWYdGdWzP8k8tS/exec` |
 | Fixed for every student | Faculty of Science, Obafemi Awolowo University, Ile-Ife · Part 4 · 2025/2026 |
 | Matric number format | `PHY/2022/` + 3–4 digits (students type only the digits; `16` is saved as `PHY/2022/016`) |
 
