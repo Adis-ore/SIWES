@@ -1,3 +1,5 @@
+import { Icon } from './Icons.jsx'
+
 const STATE_TEXT = {
   waiting: 'Waiting',
   preparing: 'Preparing…',
@@ -19,7 +21,17 @@ export function SubmitPanel({ sub, onRetry, onSkipFailed }) {
       )}
       {sub.phase === 'sending' && (
         <p className="status-line">
-          <span className="spinner" aria-hidden="true" /> Sending your answers…
+          <span className="spinner" aria-hidden="true" /> Saving your answers…
+        </p>
+      )}
+      {sub.textSaved && (
+        <p className="status-line saved-line">
+          <Icon name="check" size={16} strokeWidth={2.5} /> Your answers are saved.
+        </p>
+      )}
+      {sub.phase === 'finishing' && (
+        <p className="status-line">
+          <span className="spinner" aria-hidden="true" /> Finishing up…
         </p>
       )}
 
@@ -55,13 +67,13 @@ export function SubmitPanel({ sub, onRetry, onSkipFailed }) {
           <p>
             <strong>Some photos didn't upload:</strong> {sub.failed.join(', ')}.
           </p>
-          <p>Your answers are still saved. You can try those photos again, or send everything else now and share them later on WhatsApp.</p>
+          <p>Your answers are already saved. You can try those photos again, or finish now and send them later on WhatsApp.</p>
           <div className="row-btns">
             <button type="button" className="btn primary" onClick={onRetry}>
               Try these again
             </button>
             <button type="button" className="btn secondary" onClick={onSkipFailed}>
-              Send without them
+              Finish without them
             </button>
           </div>
         </div>

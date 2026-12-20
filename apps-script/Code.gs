@@ -1,10 +1,14 @@
 /**
  * SIWES Presentation / Report form — Google Apps Script backend.
  *
- * Receives two kinds of POST requests from the website (JSON sent as text/plain):
- *   { action: 'upload', id, fullName, filename, mimeType, caption, activity, data(base64), website }
- *   { action: 'submit', id, fullName, answers, files, failedFiles, website }
- * and always answers with JSON: { success: true, id } or { success: false, error, fatal }.
+ * The website calls this in three steps (JSON sent as text/plain):
+ *   1. { action: 'submit', id, fullName, answers, files }   -> writes the Sheet row FIRST (all text answers,
+ *                                                              submission ID, Drive folder link)
+ *   2. { action: 'upload', id, fullName, filename, mimeType, caption, activity, data(base64) }  (once per photo)
+ *                                                           -> saves the photo, updates "Photos uploaded"
+ *   3. { action: 'finish', id, fullName, files, failedFiles } -> final status, List of Figures, email
+ * Every reply is JSON: { success: true, id, ... } or { success: false, error, fatal }.
+ * Every error is also written to the hidden "Errors" tab.
  *
  * See README.md for setup steps.
  */
@@ -125,27 +129,31 @@ var REPEATS = {
   },
 };
 
-var EXTRA_HEADERS = ['Files', 'Files that failed to upload', 'Drive folder'];
+var ERRORS_SHEET = 'Errors';
+var STATUS_WAITING = 'Answers saved, waiting for photos';
+
+var EXTRA_HEADERS = ['Status', 'Photos expected', 'Photos uploaded', 'Files', 'Files that failed to upload', 'Drive folder'];
 var HEADERS = ['Timestamp', 'Submission ID'].concat(FIELDS.map(function (f) { return f[1]; })).concat(EXTRA_HEADERS);
 
 // ---------- Entry points ----------
 
 function doPost(e) {
+  var body = {};
   try {
-    var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
 
     // Honeypot: real people never see this field. Pretend it worked so bots move on.
     if (body.website) return json({ success: true, id: body.id || '' });
 
-    if (!ID_RE.test(String(body.id || ''))) return fail('Invalid submission ID.', true);
-    if (!clean(body.fullName)) return fail('Full name is missing.', true);
+    if (!ID_RE.test(String(body.id || ''))) return fail(body, 'Invalid submission ID.', true);
+    if (!clean(body.fullName)) return fail(body, 'Full name is missing.', true);
 
-    if (body.action === 'upload') return handleUpload(body);
     if (body.action === 'submit') return handleSubmit(body);
-    return fail('Unknown action.', true);
+    if (body.action === 'upload') return handleUpload(body);
+    if (body.action === 'finish') return handleFinish(body);
+    return fail(body, 'Unknown action.', true);
   } catch (err) {
-    console.error(err);
-    return fail('Server error: ' + (err && err.message ? err.message : err), false);
+    return fail(body, 'Server error: ' + (err && err.stack ? err.stack : err), false);
   }
 }
 
@@ -153,75 +161,112 @@ function doGet() {
   return json({ success: true, status: 'SIWES form backend is running.' });
 }
 
-// ---------- Upload one file ----------
-
-function handleUpload(body) {
-  var filename = String(body.filename || '');
-  var mimeType = String(body.mimeType || '');
-  if (!FILENAME_RE.test(filename)) return fail('Invalid file name.', true);
-  if (ALLOWED_MIME.indexOf(mimeType) === -1) return fail('This file type is not allowed.', true);
-  if (!body.data) return fail('The file is empty.', true);
-
-  var bytes = Utilities.base64Decode(body.data);
-  if (bytes.length > CONFIG.MAX_FILE_BYTES) return fail('The file is too large.', true);
-
-  var folder = getSubmissionFolder(body.id, body.fullName);
-
-  // A retry may resend a file that already arrived; replace it instead of duplicating.
-  var existing = folder.getFilesByName(filename);
-  while (existing.hasNext()) existing.next().setTrashed(true);
-
-  var file = folder.createFile(Utilities.newBlob(bytes, mimeType, filename));
-  var description = [clean(body.caption), clean(body.activity) ? 'Activity: ' + clean(body.activity) : ''].filter(String).join(' | ');
-  if (description) file.setDescription(description.slice(0, 500));
-
-  return json({ success: true, id: body.id });
-}
-
-// ---------- Save the answers ----------
+// ---------- Step 1: write the row first ----------
 
 function handleSubmit(body) {
   var a = body.answers || {};
   for (var k in FIXED) a[k] = FIXED[k];
   var problem = validateAnswers(a);
-  if (problem) return fail(problem, true);
+  if (problem) return fail(body, problem, true);
 
   // Work these out here rather than trusting the browser.
   a.siwesDays = String(daysInclusive(a.startDate, a.endDate));
   a.durationMismatch = durationMismatch(a) ? 'Yes' : 'No';
 
+  var files = Array.isArray(body.files) ? body.files : [];
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
+    var folder = getSubmissionFolder(body.id, a.fullName);
+    var values = {
+      'Submission ID': body.id,
+      'Status': STATUS_WAITING,
+      'Photos expected': files.length,
+      'Photos uploaded': countPhotos(folder),
+      'Files': files.map(describeFile).join('\n'),
+      'Files that failed to upload': '',
+      'Drive folder': folder.getUrl(),
+    };
+    FIELDS.forEach(function (f) { values[f[1]] = formatValue(f[0], a[f[0]]); });
+
+    // A retry (or a student who went back and edited) updates the same row instead of adding another.
     var sheet = getSheet();
     var headers = ensureHeaders(sheet);
-
-    // Already saved (the first response was lost on a bad connection)? Don't add it twice.
-    var found = sheet.getRange(1, headers.indexOf('Submission ID') + 1, Math.max(sheet.getLastRow(), 1), 1)
-      .createTextFinder(body.id).matchEntireCell(true).findNext();
-    if (found) return json({ success: true, id: body.id });
-
-    var folder = getSubmissionFolder(body.id, a.fullName);
-    var files = Array.isArray(body.files) ? body.files : [];
-    var failed = Array.isArray(body.failedFiles) ? body.failedFiles.map(clean) : [];
-    tidyFolder(folder, files);
-    var isReport = a.service === 'Technical Report' || a.service === 'Both';
-    if (isReport) writeFiguresList(folder, files);
-
-    var values = { 'Timestamp': new Date(), 'Submission ID': body.id };
-    FIELDS.forEach(function (f) { values[f[1]] = formatValue(f[0], a[f[0]]); });
-    values['Files'] = files.map(describeFile).join('\n');
-    values['Files that failed to upload'] = failed.join(', ');
-    values['Drive folder'] = folder.getUrl();
-
-    var row = headers.map(function (h) {
-      var v = values.hasOwnProperty(h) ? values[h] : '';
-      if (v instanceof Date) return v;
-      if (/^\d{2}\/\d{2}\/\d{4}$/.test(v)) return "'" + v; // keep DD/MM/YYYY as text
-      return safeCell(v);
-    });
-    sheet.appendRow(row);
+    var row = findRow(sheet, headers, body.id);
+    if (!row) values['Timestamp'] = new Date();
+    writeRow(sheet, headers, row, values);
     SpreadsheetApp.flush();
+    return json({ success: true, id: body.id, folder: folder.getUrl() });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ---------- Step 2: one photo at a time ----------
+
+function handleUpload(body) {
+  var filename = String(body.filename || '');
+  var mimeType = String(body.mimeType || '');
+  if (!FILENAME_RE.test(filename)) return fail(body, 'Invalid file name: ' + filename, true);
+  if (ALLOWED_MIME.indexOf(mimeType) === -1) return fail(body, 'This file type is not allowed: ' + mimeType, true);
+  if (!body.data) return fail(body, 'The file is empty: ' + filename, true);
+
+  var bytes = Utilities.base64Decode(body.data);
+  if (bytes.length > CONFIG.MAX_FILE_BYTES) return fail(body, 'The file is too large: ' + filename, true);
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var folder = getSubmissionFolder(body.id, body.fullName);
+
+    // A retry may resend a file that already arrived; replace it instead of duplicating.
+    var existing = folder.getFilesByName(filename);
+    while (existing.hasNext()) existing.next().setTrashed(true);
+
+    var file = folder.createFile(Utilities.newBlob(bytes, mimeType, filename));
+    var description = [clean(body.caption), clean(body.activity) ? 'Activity: ' + clean(body.activity) : ''].filter(String).join(' | ');
+    if (description) file.setDescription(description.slice(0, 500));
+
+    var uploaded = countPhotos(folder);
+    var sheet = getSheet();
+    var headers = ensureHeaders(sheet);
+    var row = findRow(sheet, headers, body.id);
+    if (row) writeRow(sheet, headers, row, { 'Photos uploaded': uploaded });
+    else logError(body.id, 'upload', 'Photo saved but no Sheet row found for this ID: ' + filename);
+    return json({ success: true, id: body.id, uploaded: uploaded });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ---------- Step 3: wrap up ----------
+
+function handleFinish(body) {
+  var files = Array.isArray(body.files) ? body.files : [];
+  var failed = Array.isArray(body.failedFiles) ? body.failedFiles.map(clean) : [];
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  var a, folder;
+  try {
+    var sheet = getSheet();
+    var headers = ensureHeaders(sheet);
+    var row = findRow(sheet, headers, body.id);
+    if (!row) return fail(body, 'No saved answers found for ' + body.id + '. Please submit again.', false);
+
+    folder = getSubmissionFolder(body.id, body.fullName);
+    tidyFolder(folder, files);
+    var uploaded = countPhotos(folder);
+    writeRow(sheet, headers, row, {
+      'Status': failed.length ? 'Complete, ' + failed.length + ' photo(s) missing' : 'Complete',
+      'Photos expected': files.length,
+      'Photos uploaded': uploaded,
+      'Files that failed to upload': failed.join(', '),
+    });
+    SpreadsheetApp.flush();
+    a = readAnswers(sheet, headers, row);
+    if (a.service === 'Technical Report' || a.service === 'Both') {
+      writeFiguresList(folder, files.filter(function (f) { return fileExists(folder, f.filename); }));
+    }
   } finally {
     lock.releaseLock();
   }
@@ -229,9 +274,8 @@ function handleSubmit(body) {
   try {
     sendEmail(body.id, a, files, failed, folder.getUrl());
   } catch (err) {
-    console.error('Email failed: ' + err); // the row is saved, so don't fail the submission
+    logError(body.id, 'email', String(err)); // the row is saved, so don't fail the submission
   }
-
   return json({ success: true, id: body.id });
 }
 
@@ -330,9 +374,14 @@ function writeFiguresList(folder, files) {
 
 // ---------- Sheet helpers ----------
 
-function getSheet() {
+function getSpreadsheet() {
   var ss = CONFIG.SPREADSHEET_ID ? SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID) : SpreadsheetApp.getActiveSpreadsheet();
   if (!ss) throw new Error('No spreadsheet. Set CONFIG.SPREADSHEET_ID.');
+  return ss;
+}
+
+function getSheet() {
+  var ss = getSpreadsheet();
   return ss.getSheetByName(CONFIG.SHEET_NAME) || ss.insertSheet(CONFIG.SHEET_NAME);
 }
 
@@ -351,6 +400,70 @@ function ensureHeaders(sheet) {
     current = current.concat(missing);
   }
   return current;
+}
+
+function findRow(sheet, headers, id) {
+  var last = sheet.getLastRow();
+  if (last < 2) return 0;
+  var col = headers.indexOf('Submission ID') + 1;
+  var hit = sheet.getRange(2, col, last - 1, 1).createTextFinder(id).matchEntireCell(true).findNext();
+  return hit ? hit.getRow() : 0;
+}
+
+/** Writes the given {header: value} cells. row = 0 appends a new row. */
+function writeRow(sheet, headers, row, values) {
+  var cells = row ? sheet.getRange(row, 1, 1, headers.length).getValues()[0] : headers.map(function () { return ''; });
+  headers.forEach(function (h, i) {
+    if (!values.hasOwnProperty(h)) return;
+    var v = values[h];
+    if (v instanceof Date || typeof v === 'number') cells[i] = v;
+    else if (/^\d{2}\/\d{2}\/\d{4}$/.test(v)) cells[i] = "'" + v; // keep DD/MM/YYYY as text
+    else cells[i] = safeCell(v);
+  });
+  if (row) sheet.getRange(row, 1, 1, headers.length).setValues([cells]);
+  else sheet.appendRow(cells);
+}
+
+/** The saved answers for the email, read back from the row. */
+function readAnswers(sheet, headers, row) {
+  var cells = sheet.getRange(row, 1, 1, headers.length).getDisplayValues()[0];
+  var a = { _text: {} };
+  FIELDS.forEach(function (f) {
+    var i = headers.indexOf(f[1]);
+    var v = i === -1 ? '' : String(cells[i]);
+    a._text[f[0]] = v;
+    a[f[0]] = v;
+  });
+  return a;
+}
+
+function countPhotos(folder) {
+  var n = 0;
+  var it = folder.getFiles();
+  while (it.hasNext()) if (FILENAME_RE.test(it.next().getName())) n++;
+  return n;
+}
+
+function fileExists(folder, name) {
+  return folder.getFilesByName(String(name || '')).hasNext();
+}
+
+/** Appends to the hidden "Errors" tab. Never throws. */
+function logError(id, action, message) {
+  try {
+    var ss = getSpreadsheet();
+    var sheet = ss.getSheetByName(ERRORS_SHEET);
+    if (!sheet) {
+      sheet = ss.insertSheet(ERRORS_SHEET);
+      sheet.appendRow(['Timestamp', 'Submission ID', 'Action', 'Error']);
+      sheet.getRange(1, 1, 1, 4).setFontWeight('bold');
+      sheet.setFrozenRows(1);
+      sheet.hideSheet();
+    }
+    sheet.appendRow([new Date(), safeCell(id || ''), safeCell(action || ''), safeCell(String(message).slice(0, 5000))]);
+  } catch (err) {
+    console.error('Could not log error: ' + err + ' | original: ' + message);
+  }
 }
 
 // ---------- Formatting ----------
@@ -407,7 +520,7 @@ function sendEmail(id, a, files, failed, folderUrl) {
   ];
   var section = '';
   FIELDS.forEach(function (f) {
-    var v = formatValue(f[0], a[f[0]]);
+    var v = a._text ? clean(a._text[f[0]]) : formatValue(f[0], a[f[0]]);
     if (!v) return;
     if (f[2] !== section) {
       section = f[2];
@@ -434,7 +547,8 @@ function json(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
-function fail(message, fatal) {
+function fail(body, message, fatal) {
+  logError(body && body.id, body && body.action, message);
   return json({ success: false, error: message, fatal: !!fatal });
 }
 
@@ -446,6 +560,7 @@ function setup() {
   var folder = DriveApp.getFolderById(CONFIG.PARENT_FOLDER_ID);
   var sheet = getSheet();
   ensureHeaders(sheet);
+  logError('', 'setup', 'Test entry from setup(). The Errors tab works; you can delete this row.');
   MailApp.getRemainingDailyQuota();
   console.log('OK. Folder: ' + folder.getName() + ' | Sheet: ' + sheet.getName() + ' | Email to: ' + (CONFIG.NOTIFY_EMAIL || Session.getEffectiveUser().getEmail()));
 }

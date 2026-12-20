@@ -93,10 +93,18 @@ and you receive the email.
   Limit: 25 files for PowerPoint, 60 for Report/Both (to fit a full logbook); 10 MB each before compression.
 - **Report mode:** figure photos (equipment, organogram, sketches) need a caption and an activity, and a full
   logbook is required. The script also writes a `List of Figures.txt` in the submission's folder.
-- **Submission:** a submission ID (`SIWES-XXXXXX`) is created on the phone. Photos upload one at a time, each
-  retried up to 3 times; a file that keeps failing can be skipped and is named in the email. Then the answers
-  are sent as one JSON payload. Retries are safe: a re-sent photo replaces the earlier copy, and a re-sent
-  submission is not added to the Sheet twice.
+- **Submission (answers first):** a submission ID (`SIWES-XXXXXX`) is created on the phone, then:
+  1. **Answers:** all text answers are sent and the Sheet row is written straight away, with the submission ID,
+     Drive folder link and Status *Answers saved, waiting for photos*.
+  2. **Photos:** sent one at a time (each retried up to 3 times). After each one, the row's
+     **Photos uploaded** count is updated (out of **Photos expected**). A photo that keeps failing can be
+     retried or skipped; the row is already saved either way.
+  3. **Finish:** sets Status to *Complete* (or *Complete, N photo(s) missing*), fills in
+     **Files that failed to upload**, writes `List of Figures.txt` for reports, and emails you.
+  Retries are safe: re-sending the answers updates the same row, and a re-sent photo replaces the earlier copy.
+  A row stuck on *waiting for photos* means the student lost connection before finishing.
+- **Errors:** every error is written to a hidden **Errors** tab (timestamp, submission ID, step, error text)
+  and returned in the JSON reply. To see it in the Sheet: **View → Hidden sheets → Errors**, or the ☰ list of tabs.
 - **Progress bars:** Apps Script can't report upload progress byte by byte, so each photo's bar shows
   waiting → uploading → done/failed, plus an overall bar across all photos.
 - **Spam:** a hidden honeypot field, plus server-side validation of required fields, file names and file types.

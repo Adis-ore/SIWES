@@ -62,7 +62,7 @@ export default function App() {
   const stepIndex = Math.max(0, steps.findIndex((s) => s.id === stepId))
   const step = steps[stepIndex]
   const totalLimit = maxFiles(report)
-  const submitting = sub.phase === 'uploading' || sub.phase === 'sending'
+  const submitting = sub.phase === 'uploading' || sub.phase === 'sending' || sub.phase === 'finishing'
 
   // ---- Restore photos from IndexedDB ----
   useEffect(() => {
@@ -349,13 +349,30 @@ export default function App() {
     let uploaded = { ...submission.uploaded }
     setSubmission({ id, uploaded })
     const list = assignNames(files, uploaded)
+    const plan = list.map(({ meta, filename }) => ({
+      filename,
+      group: GROUP_BY_KEY[meta.group].label,
+      caption: meta.caption || '',
+      activity: activityLabel(answers, meta.activity),
+    }))
     const fileStatus = {}
     list.forEach(({ meta }) => (fileStatus[meta.id] = { state: uploaded[meta.id] ? 'done' : 'waiting' }))
-    setSub({ phase: 'uploading', list, fileStatus, failed: [] })
+    setSub({ phase: 'sending', list, fileStatus, failed: [], textSaved: false })
 
     const base = { id, fullName: answers.fullName.trim(), website: honeypot }
-    const failed = []
+    const networkMessage = (err) =>
+      err?.fatal ? err.message : navigator.onLine === false ? 'You seem to be offline. Connect to the internet, then tap Retry.' : 'The connection is slow or was lost.'
 
+    // 1. Save the answers first, so the Sheet row exists even if photos fail later.
+    try {
+      await withRetry(() => postJson({ ...base, action: 'submit', answers: cleanAnswers(answers), files: plan }), { retries: 3 })
+    } catch (err) {
+      return setSub((s) => ({ ...s, phase: 'error', message: networkMessage(err) }))
+    }
+    setSub((s) => ({ ...s, phase: 'uploading', textSaved: true }))
+
+    // 2. Photos, one at a time.
+    const failed = []
     if (!skipFailed) {
       for (const { meta, filename } of list) {
         if (uploaded[meta.id]) continue
@@ -383,43 +400,21 @@ export default function App() {
         } catch (err) {
           setFileStatus(meta.id, { state: 'failed' })
           failed.push(meta.name)
-          if (err?.fatal) {
-            return setSub((s) => ({ ...s, phase: 'error', message: err.message }))
-          }
           if (navigator.onLine === false) {
-            return setSub((s) => ({ ...s, phase: 'error', message: 'Your connection dropped. Photos already sent are safe.' }))
+            return setSub((s) => ({ ...s, phase: 'error', message: 'Your connection dropped. Your answers and the photos already sent are safe.' }))
           }
         }
       }
       if (failed.length) return setSub((s) => ({ ...s, phase: 'files-failed', failed }))
     }
 
-    setSub((s) => ({ ...s, phase: 'sending' }))
-    const sent = list.filter((x) => uploaded[x.meta.id])
+    // 3. Finish: final status, List of Figures, email.
+    setSub((s) => ({ ...s, phase: 'finishing' }))
     const notSent = list.filter((x) => !uploaded[x.meta.id]).map((x) => x.meta.name)
     try {
-      await withRetry(
-        () =>
-          postJson({
-            ...base,
-            action: 'submit',
-            answers: cleanAnswers(answers),
-            files: sent.map(({ meta, filename }) => ({
-              filename,
-              group: GROUP_BY_KEY[meta.group].label,
-              caption: meta.caption || '',
-              activity: activityLabel(answers, meta.activity),
-            })),
-            failedFiles: notSent,
-          }),
-        { retries: 3 },
-      )
+      await withRetry(() => postJson({ ...base, action: 'finish', files: plan, failedFiles: notSent }), { retries: 3 })
     } catch (err) {
-      return setSub((s) => ({
-        ...s,
-        phase: 'error',
-        message: err?.fatal ? err.message : navigator.onLine === false ? "You seem to be offline. Connect to the internet, then tap Retry." : 'The connection is slow or was lost.',
-      }))
+      return setSub((s) => ({ ...s, phase: 'error', message: networkMessage(err) }))
     }
 
     // Success: only now clear the saved draft.

@@ -1376,3 +1376,7 @@ fieldset.field {
 .date-warn .check {
   color: var(--text);
 }
+.status-line.saved-line {
+  color: var(--accent-dark);
+  font-weight: 600;
+}
