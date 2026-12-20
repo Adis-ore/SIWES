@@ -17,7 +17,7 @@ export function StepFields({ step }) {
           </div>
         )
       if (item.kind === 'repeat') return <Repeatable key={item.name} spec={item} />
-      if (item.kind === 'upload') return <FileGroup key={item.group} group={GROUP_BY_KEY[item.group]} label={item.label} hint={item.hint} />
+      if (item.kind === 'upload') return <FileGroup key={`upload-${item.group}`} group={GROUP_BY_KEY[item.group]} label={item.label} hint={item.hint} />
       return <Field key={item.name} field={item} report={report} value={answers[item.name]} error={errors[item.name]} onChange={(v) => setField(item.name, v)} />
     })
 }

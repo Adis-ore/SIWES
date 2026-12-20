@@ -46,7 +46,7 @@ function Item({ spec, item, index, canRemove }) {
         .filter((f) => isVisible(f, report))
         .map((f) =>
           f.kind === 'upload' ? (
-            <FileGroup key={f.group} group={GROUP_BY_KEY[f.group]} label={f.label} hint={f.hint} refKey={item._key} />
+            <FileGroup key={`upload-${f.group}`} group={GROUP_BY_KEY[f.group]} label={f.label} hint={f.hint} refKey={item._key} />
           ) : (
             <Field
               key={f.name}
