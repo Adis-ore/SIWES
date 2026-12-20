@@ -62,6 +62,9 @@ This keeps the same URL, so nothing needs to change on Vercel. (Don't use "New d
 
 ### Test it
 
+Open `<web app URL>?check=1` in a browser. It shows which spreadsheet the script saves to, its tabs, which tab
+gets the submissions (**Submissions**) and how many rows it has. Use it whenever "nothing shows in the Sheet".
+
 Submit a test entry from your phone with two or three photos, then check that a new row appears in the Sheet,
 a folder named `SIWES-XXXXXX - Your Name` appears in the Drive folder (with files like `logbook-1.jpg`),
 and you receive the email.

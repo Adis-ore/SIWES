@@ -157,8 +157,25 @@ function doPost(e) {
   }
 }
 
-function doGet() {
-  return json({ success: true, status: 'SIWES form backend is running.' });
+function doGet(e) {
+  if (!(e && e.parameter && e.parameter.check)) return json({ success: true, status: 'SIWES form backend is running.' });
+  // Open <web app URL>?check=1 to see exactly where submissions are being saved.
+  try {
+    var ss = getSpreadsheet();
+    var sheet = getSheet();
+    var folder = DriveApp.getFolderById(CONFIG.PARENT_FOLDER_ID);
+    return json({
+      success: true,
+      spreadsheet: ss.getName(),
+      spreadsheetUrl: ss.getUrl(),
+      tabs: ss.getSheets().map(function (sh) { return sh.getName() + (sh.isSheetHidden() ? ' (hidden)' : ''); }),
+      savingToTab: sheet.getName(),
+      submissionRows: Math.max(0, sheet.getLastRow() - 1),
+      driveFolder: folder.getName(),
+    });
+  } catch (err) {
+    return fail({ action: 'check' }, 'Check failed: ' + err, false);
+  }
 }
 
 // ---------- Step 1: write the row first ----------
@@ -382,7 +399,12 @@ function getSpreadsheet() {
 
 function getSheet() {
   var ss = getSpreadsheet();
-  return ss.getSheetByName(CONFIG.SHEET_NAME) || ss.insertSheet(CONFIG.SHEET_NAME);
+  var sheet = ss.getSheetByName(CONFIG.SHEET_NAME);
+  if (sheet) return sheet;
+  // On a fresh spreadsheet, use the empty first tab ("Sheet1") instead of adding a second one.
+  var first = ss.getSheets()[0];
+  if (first && first.getLastRow() === 0 && first.getLastColumn() === 0) return first.setName(CONFIG.SHEET_NAME);
+  return ss.insertSheet(CONFIG.SHEET_NAME, 0);
 }
 
 /** Writes the header row, and adds any new columns to the end if the form grows later. */
