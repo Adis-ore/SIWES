@@ -38,6 +38,8 @@ var MATRIC_RE = /^PHY\/2022\/\d{3,4}$/;
 var SIWES_MIN = '2026-09-01';
 var SIWES_MAX = '2026-12-01';
 var DATE_KEYS = { startDate: true, endDate: true, presentationDate: true };
+var DURATION_LIMITS = { weeks: 13, months: 3 };
+var TOLERANCE_DAYS = 4;
 
 var ID_RE = /^SIWES-[A-Z0-9]{6}$/;
 var FILENAME_RE = /^(logbook|equipment|organogram|sketch|self-photo|template)(-\d{1,2})?\.(jpg|png|webp|pdf|ppt|pptx)$/;
@@ -62,8 +64,12 @@ var FIELDS = [
   ['session', 'Academic session', 'Basics'],
   ['email', 'Email', 'Basics'],
   ['whatsapp', 'WhatsApp', 'Basics'],
+  ['durationValue', 'SIWES duration', 'Basics'],
+  ['durationUnit', 'Duration unit', 'Basics'],
   ['startDate', 'SIWES start', 'Basics'],
   ['endDate', 'SIWES end', 'Basics'],
+  ['siwesDays', 'Days (start to end, inclusive)', 'Basics'],
+  ['durationMismatch', 'Duration mismatch', 'Basics'],
   ['presentationDate', 'Presentation date / deadline', 'Basics'],
   ['degree', 'Degree', 'Report cover page'],
   ['orgAddress', 'Organization full address', 'Report cover page'],
@@ -180,6 +186,10 @@ function handleSubmit(body) {
   var problem = validateAnswers(a);
   if (problem) return fail(problem, true);
 
+  // Work these out here rather than trusting the browser.
+  a.siwesDays = String(daysInclusive(a.startDate, a.endDate));
+  a.durationMismatch = durationMismatch(a) ? 'Yes' : 'No';
+
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
@@ -238,9 +248,40 @@ function validateAnswers(a) {
   if (start < SIWES_MIN || start > SIWES_MAX || end < SIWES_MIN || end > SIWES_MAX)
     return 'SIWES dates must be between 1 September 2026 and 1 December 2026.';
   if (end < start) return "The SIWES end date can't be before the start date.";
+  var unit = clean(a.durationUnit);
+  var n = clean(a.durationValue);
+  if (!DURATION_LIMITS[unit] || !/^\d+$/.test(n) || +n < 1 || +n > DURATION_LIMITS[unit])
+    return 'Please enter how long your SIWES was (1 to 13 weeks, or 1 to 3 months).';
   var digits = clean(a.whatsapp).replace(/\D/g, '');
   if (digits.length < 10 || digits.length > 15) return 'Please enter a valid WhatsApp number.';
   return '';
+}
+
+// ---------- SIWES duration (same rules as src/lib/duration.js) ----------
+
+function isoToUTC(iso) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(clean(iso));
+  return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : null;
+}
+
+function daysInclusive(start, end) {
+  return Math.round((isoToUTC(end) - isoToUTC(start)) / 86400000) + 1;
+}
+
+/** Days the stated duration should cover. Months: same day N months later, minus 1 day (clamped to month end). */
+function expectedDays(start, n, unit) {
+  if (unit === 'weeks') return n * 7;
+  var d = new Date(isoToUTC(start));
+  var y = d.getUTCFullYear();
+  var m = d.getUTCMonth() + n;
+  var lastDay = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  var end = Date.UTC(y, m, Math.min(d.getUTCDate(), lastDay)) - 86400000;
+  return Math.round((end - isoToUTC(start)) / 86400000) + 1;
+}
+
+function durationMismatch(a) {
+  var days = daysInclusive(a.startDate, a.endDate);
+  return Math.abs(days - expectedDays(a.startDate, +a.durationValue, a.durationUnit)) > TOLERANCE_DAYS;
 }
 
 // ---------- Drive helpers ----------

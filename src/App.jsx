@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   GROUP_BY_KEY,
   MAX_FILE_BYTES,
+  SIWES_MAX,
+  SIWES_MIN,
   activityLabel,
   cleanAnswers,
   isReportMode,
@@ -11,6 +13,7 @@ import {
   visibleSteps,
 } from './config/form.js'
 import { postJson, withRetry } from './lib/api.js'
+import { suggestEnd } from './lib/duration.js'
 import { assignNames, isDocMime, makeSubmissionId, mimeFromName, uid } from './lib/files.js'
 import { blobToBase64, compressImage } from './lib/image.js'
 import * as store from './lib/storage.js'
@@ -22,6 +25,7 @@ import { SubmitPanel } from './components/SubmitPanel.jsx'
 import { Intro, SavedIndicator, StartOver, Success } from './components/Screens.jsx'
 import { Icon, STEP_ICONS } from './components/Icons.jsx'
 
+const DATE_INPUTS = ['startDate', 'endDate', 'durationValue', 'durationUnit']
 const EMPTY_SUBMISSION = { id: null, uploaded: {} }
 const fileMeta = ({ id, group, ref, name, mime, size, caption, activity }) => ({ id, group, ref, name, mime, size, caption, activity })
 
@@ -127,7 +131,20 @@ export default function App() {
 
   // ---- Answer handlers ----
   const setField = (name, value) => {
-    setAnswers((a) => ({ ...a, [name]: value }))
+    setAnswers((a) => {
+      const next = { ...a, [name]: value }
+      if (DATE_INPUTS.includes(name)) {
+        next.datesConfirmed = '' // dates or duration changed: ask again if they still don't match
+        // Suggest the end date, unless the student already picked a different one.
+        if (name !== 'endDate' && (!a.endDate || a.endDate === suggestEnd(a, SIWES_MIN, SIWES_MAX))) {
+          const suggestion = suggestEnd(next, SIWES_MIN, SIWES_MAX)
+          if (suggestion) next.endDate = suggestion
+        }
+      }
+      return next
+    })
+    // The end date may have been filled in for them, and any mismatch must be re-checked.
+    if (DATE_INPUTS.includes(name)) setErrors(({ endDate, datesConfirmed, ...rest }) => rest)
     if (errors[name]) setErrors(({ [name]: _, ...rest }) => rest)
     if (photoErrors[name]) setPhotoErrors(({ [name]: _, ...rest }) => rest)
   }

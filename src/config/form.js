@@ -6,6 +6,8 @@
 //   show: 'pptOnly' -> only when the student picks PowerPoint (or hasn't picked yet)
 //   reportLabel / reportHint -> wording used in report mode
 
+import { checkDuration } from '../lib/duration.js'
+
 export const SERVICES = ['PowerPoint', 'Technical Report', 'Both']
 
 // Same for every student: never asked, always saved.
@@ -59,8 +61,16 @@ export const STEPS = [
       { name: 'department', label: 'Department', type: 'select', required: true, options: ['Physics', 'Engineering Physics'] },
       { name: 'email', label: 'Email address', type: 'email', required: true, autoComplete: 'email', inputMode: 'email' },
       { name: 'whatsapp', label: 'WhatsApp number', type: 'tel', required: true, autoComplete: 'tel', inputMode: 'tel', hint: "I'll use this to reach you. e.g. 0803 123 4567" },
+      {
+        kind: 'duration',
+        names: ['durationValue', 'durationUnit'],
+        label: 'How long was your SIWES?',
+        required: true,
+        hint: 'Weeks (1 to 13) or months (1 to 3). We use this to check your dates.',
+      },
       { name: 'startDate', label: 'SIWES start date', type: 'date', required: true, half: true, min: SIWES_MIN, max: SIWES_MAX, hint: 'Between 1 Sep and 1 Dec 2026.' },
       { name: 'endDate', label: 'SIWES end date', type: 'date', required: true, half: true, min: SIWES_MIN, max: SIWES_MAX, minFrom: 'startDate', hint: 'Not before your start date.' },
+      { kind: 'dateCheck', name: 'datesConfirmed', label: 'These dates are correct' },
       { name: 'presentationDate', label: 'Presentation date or deadline', type: 'date', hint: 'When do you need it by?' },
 
       { kind: 'heading', show: 'report', label: 'Report cover page', hint: 'These go on the cover and title pages of your report.' },
@@ -313,6 +323,8 @@ export const visibleSteps = (report) => STEPS.filter((s) => isVisible(s, report)
 const allItems = STEPS.flatMap((s) => s.items || [])
 const REPEATS = allItems.filter((i) => i.kind === 'repeat')
 const SIMPLE_FIELDS = allItems.filter((i) => !i.kind && i.name)
+// Answer keys owned by special items (duration picker, mismatch checkbox).
+const EXTRA_KEYS = ['durationValue', 'durationUnit', 'datesConfirmed']
 
 const key = () => Math.random().toString(36).slice(2, 10)
 
@@ -328,6 +340,8 @@ export function normalizeAnswers(saved = {}) {
   const out = {}
   SIMPLE_FIELDS.forEach((f) => (out[f.name] = typeof saved?.[f.name] === 'string' ? saved[f.name] : ''))
   // Older drafts stored the whole matric number; keep only the digits after the last "/".
+  EXTRA_KEYS.forEach((k) => (out[k] = typeof saved?.[k] === 'string' ? saved[k] : ''))
+  if (!out.durationUnit) out.durationUnit = 'weeks'
   if (out.matric.includes('/')) out.matric = out.matric.split('/').pop().replace(/\D/g, '').slice(0, 4)
   REPEATS.forEach((r) => {
     const list = Array.isArray(saved?.[r.name]) ? saved[r.name].slice(0, r.max) : []
@@ -351,12 +365,17 @@ export function cleanAnswers(answers) {
           item.fields.forEach((f) => f.name && isVisible(f, report) && (row[f.name] = String(it[f.name] ?? '').trim()))
           return row
         })
-      } else if (item.name) {
+      } else if (item.name && item.kind !== 'dateCheck') {
         out[item.name] = String(answers[item.name] ?? '').trim()
       }
     }
   }
   out.matric = fullMatric(answers.matric)
+  out.durationValue = String(answers.durationValue ?? '').trim()
+  out.durationUnit = answers.durationUnit
+  const check = checkDuration(answers)
+  out.siwesDays = check ? String(check.days) : ''
+  out.durationMismatch = check?.mismatch ? 'Yes' : 'No'
   return { ...out, ...FIXED }
 }
 

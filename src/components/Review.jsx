@@ -1,5 +1,6 @@
 import { GROUP_BY_KEY, PHOTO_GROUPS, activityLabel, fullMatric, isVisible, labelOf, showsCaption } from '../config/form.js'
 import { isDocMime } from '../lib/files.js'
+import { checkDuration } from '../lib/duration.js'
 import { useForm } from './FormContext.js'
 import { Icon, STEP_ICONS } from './Icons.jsx'
 
@@ -26,6 +27,19 @@ function StepSummary({ step, report, answers }) {
   return (step.items || [])
     .filter((item) => isVisible(item, report) && item.kind !== 'heading' && item.kind !== 'upload')
     .map((item, idx) => {
+      if (item.kind === 'duration')
+        return <Row key="duration" label={item.label} value={answers.durationValue ? `${answers.durationValue} ${answers.durationUnit}` : null} />
+      if (item.kind === 'dateCheck') {
+        const check = checkDuration(answers)
+        if (!check) return null
+        return (
+          <Row
+            key="dateCheck"
+            label="Days between start and end"
+            value={`${check.days} days${check.mismatch ? ` (doesn't match ${answers.durationValue} ${answers.durationUnit}; you confirmed the dates are correct)` : ''}`}
+          />
+        )
+      }
       if (item.kind === 'fixed') return <Row key={`fixed${idx}`} label="Faculty, institution, level, session" value={item.text} />
       if (item.type === 'matric') return <Row key={item.name} label={item.label} value={fullMatric(answers.matric) || null} />
       if (item.kind === 'repeat') {

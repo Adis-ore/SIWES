@@ -1,4 +1,5 @@
 import { GROUP_BY_KEY, isReportMode, isVisible, needsFigureInfo } from '../config/form.js'
+import { DURATION_LIMITS, checkDuration } from './duration.js'
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -41,10 +42,31 @@ export function validateStep(step, answers) {
       if (digits.length < 10 || digits.length > 15) errors[f.name] = 'Enter a valid number, e.g. 08031234567 or +2348031234567.'
     }
   }
-  if (step.id === 'basics' && !errors.startDate && !errors.endDate && answers.startDate && answers.endDate && answers.endDate < answers.startDate) {
-    errors.endDate = "The end date can't be before the start date."
+  if (step.id === 'basics') {
+    Object.assign(errors, validateDuration(answers))
+    if (!errors.startDate && !errors.endDate && answers.startDate && answers.endDate && answers.endDate < answers.startDate) {
+      errors.endDate = "The end date can't be before the start date."
+    }
+    // Dates are fine on their own: compare them with the stated duration.
+    if (!errors.startDate && !errors.endDate && !errors.durationValue && !errors.durationUnit) {
+      const check = checkDuration(answers)
+      if (check?.mismatch && answers.datesConfirmed !== 'Yes') {
+        errors.datesConfirmed = 'Fix the dates or the duration, or tick "These dates are correct" to continue.'
+      }
+    }
   }
   return errors
+}
+
+function validateDuration(answers) {
+  const value = String(answers.durationValue ?? '').trim()
+  const unit = answers.durationUnit
+  if (!value) return { durationValue: 'Please enter how long your SIWES was.' }
+  if (!/^\d+$/.test(value)) return { durationValue: 'Use a whole number, e.g. 12.' }
+  if (!DURATION_LIMITS[unit]) return { durationUnit: 'Choose weeks or months.' }
+  const n = Number(value)
+  if (n < 1 || n > DURATION_LIMITS[unit]) return { durationValue: unit === 'weeks' ? 'For weeks, enter 1 to 13.' : 'For months, enter 1 to 3.' }
+  return {}
 }
 
 /**

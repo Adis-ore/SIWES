@@ -79,6 +79,13 @@ and you receive the email.
 - **SIWES dates:** start and end dates are required for everyone and use the phone's native date picker,
   limited to 1 Sep 2026 – 1 Dec 2026. The end date can't be before the start date. The script checks the
   same rules and saves all dates in the Sheet as DD/MM/YYYY text.
+- **SIWES duration:** required, asked before the dates: 1–13 weeks or 1–3 months. Picking a start date
+  suggests the matching end date (start + duration), which the student can change. The dates are compared with
+  the duration (days counted inclusive; weeks = n × 7 days; months = same day n months later minus 1 day), with
+  4 days' tolerance. Outside that, a message explains the gap, and the student must fix it or tick
+  "These dates are correct". The Sheet gets the duration, unit, both dates, the day count and a
+  **Duration mismatch** Yes/No column, all worked out again by the script. The rules live in
+  [src/lib/duration.js](src/lib/duration.js) and are repeated in `Code.gs`.
 - **Autosave:** every change is saved on the phone after 500 ms; photos are kept in IndexedDB. Returning
   students see a "Welcome back" banner with a "Start over" option. The draft is cleared only after a
   successful submission.
