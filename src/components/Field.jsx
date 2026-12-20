@@ -1,7 +1,7 @@
 import { hintOf, labelOf } from '../config/form.js'
 import { Icon } from './Icons.jsx'
 
-export function Field({ field, value = '', onChange, error, idPrefix = '', report = false }) {
+export function Field({ field, value = '', onChange, error, idPrefix = '', report = false, min }) {
   const id = idPrefix + field.name
   const label = labelOf(field, report)
   const hint = hintOf(field, report)
@@ -124,6 +124,9 @@ export function Field({ field, value = '', onChange, error, idPrefix = '', repor
         autoComplete={field.autoComplete || 'off'}
         inputMode={field.inputMode}
         maxLength={field.type === 'date' ? undefined : 300}
+        min={field.type === 'date' ? min || field.min : undefined}
+        max={field.type === 'date' ? field.max : undefined}
+        required={field.type === 'date' && field.required ? true : undefined}
         {...common}
       />
     )

@@ -16,6 +16,10 @@ export const FIXED = {
 }
 export const FIXED_LINE = `${FIXED.facultyInstitution} | ${FIXED.level} | ${FIXED.session}`
 
+// SIWES dates must fall in this window (inclusive).
+export const SIWES_MIN = '2026-09-01'
+export const SIWES_MAX = '2026-12-01'
+
 export const MATRIC_PREFIX = 'PHY/2022/'
 /** Digits typed by the student -> full matric number, e.g. "16" -> "PHY/2022/016". */
 export const fullMatric = (digits) => {
@@ -55,8 +59,8 @@ export const STEPS = [
       { name: 'department', label: 'Department', type: 'select', required: true, options: ['Physics', 'Engineering Physics'] },
       { name: 'email', label: 'Email address', type: 'email', required: true, autoComplete: 'email', inputMode: 'email' },
       { name: 'whatsapp', label: 'WhatsApp number', type: 'tel', required: true, autoComplete: 'tel', inputMode: 'tel', hint: "I'll use this to reach you. e.g. 0803 123 4567" },
-      { name: 'startDate', label: 'SIWES start date', type: 'date', half: true },
-      { name: 'endDate', label: 'SIWES end date', type: 'date', half: true },
+      { name: 'startDate', label: 'SIWES start date', type: 'date', required: true, half: true, min: SIWES_MIN, max: SIWES_MAX, hint: 'Between 1 Sep and 1 Dec 2026.' },
+      { name: 'endDate', label: 'SIWES end date', type: 'date', required: true, half: true, min: SIWES_MIN, max: SIWES_MAX, minFrom: 'startDate', hint: 'Not before your start date.' },
       { name: 'presentationDate', label: 'Presentation date or deadline', type: 'date', hint: 'When do you need it by?' },
 
       { kind: 'heading', show: 'report', label: 'Report cover page', hint: 'These go on the cover and title pages of your report.' },

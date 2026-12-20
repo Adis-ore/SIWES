@@ -76,6 +76,9 @@ and you receive the email.
 - **Matric number:** the input shows a fixed `PHY/2022/` prefix. It accepts 1–4 digits, pads to 3
   (`16` → `016`), and shows a clear error if it's empty or contains anything but digits.
   The script checks the full format again before saving.
+- **SIWES dates:** start and end dates are required for everyone and use the phone's native date picker,
+  limited to 1 Sep 2026 – 1 Dec 2026. The end date can't be before the start date. The script checks the
+  same rules and saves all dates in the Sheet as DD/MM/YYYY text.
 - **Autosave:** every change is saved on the phone after 500 ms; photos are kept in IndexedDB. Returning
   students see a "Welcome back" banner with a "Start over" option. The draft is cleared only after a
   successful submission.

@@ -1,5 +1,7 @@
 import { GROUP_BY_KEY, isReportMode, isVisible, needsFigureInfo } from '../config/form.js'
 
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
 const REQUIRED_MESSAGES = {
@@ -8,6 +10,8 @@ const REQUIRED_MESSAGES = {
   matric: 'Please enter the last digits of your matric number.',
   department: 'Please choose your department.',
   email: 'Please enter your email address.',
+  startDate: 'Please choose your SIWES start date.',
+  endDate: 'Please choose your SIWES end date.',
   whatsapp: 'Please enter your WhatsApp number.',
 }
 
@@ -23,6 +27,10 @@ export function validateStep(step, answers) {
       continue
     }
     if (!value) continue
+    if (f.type === 'date') {
+      if (!DATE_RE.test(value)) errors[f.name] = 'Please choose a date from the calendar.'
+      else if ((f.min && value < f.min) || (f.max && value > f.max)) errors[f.name] = 'Choose a date between 1 September 2026 and 1 December 2026.'
+    }
     if (f.type === 'matric') {
       if (!/^\d+$/.test(value)) errors[f.name] = 'Use digits only, e.g. 16 or 016. Don\'t type "PHY/2022/".'
       else if (value.length > 4) errors[f.name] = 'Enter 1 to 4 digits.'
@@ -33,7 +41,7 @@ export function validateStep(step, answers) {
       if (digits.length < 10 || digits.length > 15) errors[f.name] = 'Enter a valid number, e.g. 08031234567 or +2348031234567.'
     }
   }
-  if (step.id === 'basics' && answers.startDate && answers.endDate && answers.endDate < answers.startDate) {
+  if (step.id === 'basics' && !errors.startDate && !errors.endDate && answers.startDate && answers.endDate && answers.endDate < answers.startDate) {
     errors.endDate = "The end date can't be before the start date."
   }
   return errors

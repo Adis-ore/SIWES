@@ -29,7 +29,9 @@ export function StepFields({ step }) {
         )
       if (item.kind === 'repeat') return <Repeatable key={item.name} spec={item} />
       if (item.kind === 'upload') return <FileGroup key={`upload-${item.group}`} group={GROUP_BY_KEY[item.group]} label={item.label} hint={item.hint} />
-      return <Field key={item.name} field={item} report={report} value={answers[item.name]} error={errors[item.name]} onChange={(v) => setField(item.name, v)} />
+      const from = item.minFrom && answers[item.minFrom]
+      const dynamicMin = from && from >= (item.min || '') && from <= (item.max || '9999') ? from : undefined
+      return <Field key={item.name} field={item} report={report} min={dynamicMin} value={answers[item.name]} error={errors[item.name]} onChange={(v) => setField(item.name, v)} />
     })
 }
 

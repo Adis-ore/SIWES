@@ -35,6 +35,9 @@ var FIXED = {
   session: '2025/2026',
 };
 var MATRIC_RE = /^PHY\/2022\/\d{3,4}$/;
+var SIWES_MIN = '2026-09-01';
+var SIWES_MAX = '2026-12-01';
+var DATE_KEYS = { startDate: true, endDate: true, presentationDate: true };
 
 var ID_RE = /^SIWES-[A-Z0-9]{6}$/;
 var FILENAME_RE = /^(logbook|equipment|organogram|sketch|self-photo|template)(-\d{1,2})?\.(jpg|png|webp|pdf|ppt|pptx)$/;
@@ -203,7 +206,9 @@ function handleSubmit(body) {
 
     var row = headers.map(function (h) {
       var v = values.hasOwnProperty(h) ? values[h] : '';
-      return v instanceof Date ? v : safeCell(v);
+      if (v instanceof Date) return v;
+      if (/^\d{2}\/\d{2}\/\d{4}$/.test(v)) return "'" + v; // keep DD/MM/YYYY as text
+      return safeCell(v);
     });
     sheet.appendRow(row);
     SpreadsheetApp.flush();
@@ -226,6 +231,13 @@ function validateAnswers(a) {
   if (!MATRIC_RE.test(clean(a.matric))) return 'Please enter a valid matric number (PHY/2022/ followed by digits).';
   if (['Physics', 'Engineering Physics'].indexOf(a.department) === -1) return 'Please choose your department.';
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean(a.email))) return 'Please enter a valid email address.';
+  var start = clean(a.startDate);
+  var end = clean(a.endDate);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) return 'Please choose your SIWES start date.';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(end)) return 'Please choose your SIWES end date.';
+  if (start < SIWES_MIN || start > SIWES_MAX || end < SIWES_MIN || end > SIWES_MAX)
+    return 'SIWES dates must be between 1 September 2026 and 1 December 2026.';
+  if (end < start) return "The SIWES end date can't be before the start date.";
   var digits = clean(a.whatsapp).replace(/\D/g, '');
   if (digits.length < 10 || digits.length > 15) return 'Please enter a valid WhatsApp number.';
   return '';
@@ -312,8 +324,15 @@ function safeCell(v) {
   return /^[=+\-@]/.test(s) ? "'" + s : s;
 }
 
+/** 2026-09-01 -> 01/09/2026 */
+function toDDMMYYYY(iso) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(clean(iso));
+  return m ? m[3] + '/' + m[2] + '/' + m[1] : clean(iso);
+}
+
 function formatValue(key, value) {
   if (REPEATS[key]) return formatRepeat(value, REPEATS[key]);
+  if (DATE_KEYS[key]) return toDDMMYYYY(value);
   return clean(value);
 }
 
