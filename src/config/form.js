@@ -24,6 +24,24 @@ export const SIWES_MAX = '2026-12-01'
 
 export const MATRIC_PREFIX = 'PHY/2022/'
 /** Digits typed by the student -> full matric number, e.g. "16" -> "PHY/2022/016". */
+// Degree follows the department; never asked, always sent.
+export const DEGREE_BY_DEPARTMENT = { Physics: 'B.Sc. Physics', 'Engineering Physics': 'B.Sc. Engineering Physics' }
+
+/** Nigerian WhatsApp number -> "+234XXXXXXXXXX", or '' if it isn't one.
+ *  Accepts 080/081/070/090/091 + 8 digits, or +234 + 10 digits (spaces, dashes and brackets ignored). */
+export function normalizeNigerianPhone(value) {
+  const v = String(value ?? '').replace(/[\s\-().]/g, '')
+  if (/^0(80|81|70|90|91)\d{8}$/.test(v)) return '+234' + v.slice(1)
+  if (/^\+234\d{10}$/.test(v)) return v
+  return ''
+}
+
+/** "2026-09-01" -> "01/09/2026" */
+export const toDDMMYYYY = (iso) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso ?? ''))
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(iso ?? '').trim()
+}
+
 export const fullMatric = (digits) => {
   const d = String(digits ?? '').trim()
   return /^\d{1,4}$/.test(d) ? MATRIC_PREFIX + d.padStart(3, '0') : ''
@@ -58,9 +76,18 @@ export const STEPS = [
       },
       { name: 'fullName', label: 'Full name', required: true, autoComplete: 'name', hint: 'As it should appear on your title slide or cover page.' },
       { name: 'matric', label: 'Matric number', type: 'matric', required: true, prefix: MATRIC_PREFIX, inputMode: 'numeric', hint: 'Type only the last digits, e.g. 16 for PHY/2022/016.' },
-      { name: 'department', label: 'Department', type: 'select', required: true, options: ['Physics', 'Engineering Physics'] },
+      {
+        name: 'department',
+        label: 'Department',
+        type: 'select',
+        required: true,
+        options: ['Physics', 'Engineering Physics'],
+        preview: (v) => DEGREE_BY_DEPARTMENT[v] && `Degree: ${DEGREE_BY_DEPARTMENT[v]}`,
+      },
       { name: 'email', label: 'Email address', type: 'email', required: true, autoComplete: 'email', inputMode: 'email' },
-      { name: 'whatsapp', label: 'WhatsApp number', type: 'tel', required: true, autoComplete: 'tel', inputMode: 'tel', hint: "I'll use this to reach you. e.g. 0803 123 4567" },
+      { name: 'whatsapp', label: 'WhatsApp number', type: 'tel', required: true, autoComplete: 'tel', inputMode: 'tel', hint: "A Nigerian number. I'll use this to reach you. e.g. 0803 123 4567",
+        preview: (v) => normalizeNigerianPhone(v) && `Saved as ${normalizeNigerianPhone(v)}`,
+      },
       {
         kind: 'duration',
         names: ['durationValue', 'durationUnit'],
@@ -74,9 +101,8 @@ export const STEPS = [
       { name: 'presentationDate', label: 'Presentation date or deadline', type: 'date', hint: 'When do you need it by?' },
 
       { kind: 'heading', show: 'report', label: 'Report cover page', hint: 'These go on the cover and title pages of your report.' },
-      { name: 'degree', show: 'report', label: 'Degree', type: 'select', options: ['B.Sc. Physics', 'B.Sc. Engineering Physics'] },
       { name: 'orgAddress', show: 'report', label: "Organization's full address", type: 'textarea', rows: 2 },
-      { name: 'supervisorName', show: 'report', label: 'Industry-based supervisor: name' },
+      { name: 'supervisorName', show: 'report', label: 'Industry-based supervisor: name', required: true },
       { name: 'supervisorRole', show: 'report', label: 'Industry-based supervisor: position', hint: 'e.g. Senior Technician' },
       { name: 'schoolSupervisor', show: 'report', label: 'Institution-based (school) supervisor: name' },
       { name: 'submissionMonth', show: 'report', label: 'Month and year of submission', hint: 'e.g. March 2026' },
@@ -141,7 +167,7 @@ export const STEPS = [
         ],
       },
       // In report mode these are asked on the cover-page part of Basics instead.
-      { name: 'supervisorName', show: 'pptOnly', label: "Supervisor's name" },
+      { name: 'supervisorName', show: 'pptOnly', label: "Industry supervisor's name", required: true },
       { name: 'supervisorRole', show: 'pptOnly', label: "Supervisor's role or title", hint: 'e.g. Senior Technician' },
     ],
   },
@@ -371,6 +397,12 @@ export function cleanAnswers(answers) {
     }
   }
   out.matric = fullMatric(answers.matric)
+  out.email = String(answers.email ?? '').trim().toLowerCase()
+  out.whatsapp = normalizeNigerianPhone(answers.whatsapp)
+  out.degree = DEGREE_BY_DEPARTMENT[answers.department] || ''
+  // The live Apps Script requires start/end as yyyy-mm-dd and converts them to DD/MM/YYYY itself.
+  // The presentation date isn't checked there, so it is sent already formatted.
+  out.presentationDate = toDDMMYYYY(answers.presentationDate)
   out.durationValue = String(answers.durationValue ?? '').trim()
   out.durationUnit = answers.durationUnit
   const check = checkDuration(answers)

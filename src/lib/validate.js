@@ -1,9 +1,9 @@
-import { GROUP_BY_KEY, isReportMode, isVisible, needsFigureInfo } from '../config/form.js'
+import { GROUP_BY_KEY, isReportMode, isVisible, needsFigureInfo, normalizeNigerianPhone } from '../config/form.js'
 import { DURATION_LIMITS, checkDuration } from './duration.js'
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
+const EMAIL_RE = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)*\.[a-z]{2,}$/i
 
 const REQUIRED_MESSAGES = {
   service: 'Please choose what you need.',
@@ -14,6 +14,7 @@ const REQUIRED_MESSAGES = {
   startDate: 'Please choose your SIWES start date.',
   endDate: 'Please choose your SIWES end date.',
   whatsapp: 'Please enter your WhatsApp number.',
+  supervisorName: "Please enter your industry supervisor's name.",
 }
 
 /** Text fields. Returns { fieldName: message }; empty object means OK. */
@@ -37,9 +38,8 @@ export function validateStep(step, answers) {
       else if (value.length > 4) errors[f.name] = 'Enter 1 to 4 digits.'
     }
     if (f.type === 'email' && !EMAIL_RE.test(value)) errors[f.name] = "That email doesn't look right. Check for typos."
-    if (f.type === 'tel') {
-      const digits = value.replace(/\D/g, '')
-      if (digits.length < 10 || digits.length > 15) errors[f.name] = 'Enter a valid number, e.g. 08031234567 or +2348031234567.'
+    if (f.type === 'tel' && !normalizeNigerianPhone(value)) {
+      errors[f.name] = 'Enter a Nigerian number: 11 digits starting with 080, 081, 070, 090 or 091 (e.g. 08031234567), or +234 followed by 10 digits.'
     }
   }
   if (step.id === 'basics') {

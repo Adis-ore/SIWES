@@ -1,4 +1,4 @@
-import { GROUP_BY_KEY, PHOTO_GROUPS, activityLabel, fullMatric, isVisible, labelOf, showsCaption } from '../config/form.js'
+import { DEGREE_BY_DEPARTMENT, GROUP_BY_KEY, PHOTO_GROUPS, activityLabel, fullMatric, normalizeNigerianPhone, isVisible, labelOf, showsCaption } from '../config/form.js'
 import { isDocMime } from '../lib/files.js'
 import { checkDuration } from '../lib/duration.js'
 import { useForm } from './FormContext.js'
@@ -41,6 +41,13 @@ function StepSummary({ step, report, answers }) {
         )
       }
       if (item.kind === 'fixed') return <Row key={`fixed${idx}`} label="Faculty, institution, level, session" value={item.text} />
+      if (item.name === 'department')
+        return [
+          <Row key="department" label={item.label} value={answers.department || null} />,
+          <Row key="degree" label="Degree" value={DEGREE_BY_DEPARTMENT[answers.department] || null} />,
+        ]
+      if (item.name === 'whatsapp') return <Row key="whatsapp" label={item.label} value={normalizeNigerianPhone(answers.whatsapp) || answers.whatsapp || null} />
+      if (item.name === 'email') return <Row key="email" label={item.label} value={answers.email.trim().toLowerCase() || null} />
       if (item.type === 'matric') return <Row key={item.name} label={item.label} value={fullMatric(answers.matric) || null} />
       if (item.kind === 'repeat') {
         const filled = answers[item.name].filter((it) => Object.entries(it).some(([k, v]) => k !== '_key' && String(v).trim()))

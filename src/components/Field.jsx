@@ -131,6 +131,7 @@ export function Field({ field, value = '', onChange, error, idPrefix = '', repor
       />
     )
 
+  const preview = !error && field.preview ? field.preview(value) : null
   return (
     <div className={`field${field.half ? ' half' : ''}${error ? ' has-error' : ''}`}>
       <label htmlFor={id}>
@@ -139,6 +140,7 @@ export function Field({ field, value = '', onChange, error, idPrefix = '', repor
       </label>
       {hint && <p className="hint" id={hintId}>{hint}</p>}
       {control}
+      {preview && <p className="preview">{preview}</p>}
       {errorEl}
     </div>
   )
