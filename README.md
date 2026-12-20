@@ -26,7 +26,6 @@ copy, so the Sheet is correct even if the website is out of date.
 
 ```bash
 npm install
-cp .env.example .env.local   # then put the web app URL above into it
 npm run dev
 ```
 
@@ -55,8 +54,10 @@ This keeps the same URL, so nothing needs to change on Vercel. (Don't use "New d
 
 1. On [vercel.com](https://vercel.com), click **Add New → Project** and import this GitHub repository.
    Vercel detects **Vite** automatically (build command `npm run build`, output `dist`).
-2. Under **Environment Variables**, add `VITE_APPS_SCRIPT_URL` = the web app URL from the table above.
-3. Click **Deploy**. Every push to `main` redeploys automatically.
+2. Click **Deploy**. The web app URL above is already built into [src/lib/api.js](src/lib/api.js), so no
+   environment variable is needed. If you ever make a *new* Apps Script deployment (new URL), either update
+   `DEFAULT_ENDPOINT` there or add `VITE_APPS_SCRIPT_URL` in Vercel's **Environment Variables**.
+3. Every push to `main` redeploys automatically.
    If you change the variable later, use **Deployments → ⋯ → Redeploy**, because Vite builds it into the site.
 
 ### Test it

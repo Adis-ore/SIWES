@@ -1,4 +1,6 @@
-const ENDPOINT = import.meta.env.VITE_APPS_SCRIPT_URL
+// The deployed Apps Script web app. VITE_APPS_SCRIPT_URL (e.g. in Vercel or .env.local) overrides it.
+const DEFAULT_ENDPOINT = 'https://script.google.com/macros/s/AKfycbxVAhW6AumL6xLIJ35oJ092jUtMTvmrIp6l1eI_q-EDkfLK2bbLOUUHNLFKMxZgqgJ6/exec'
+const ENDPOINT = import.meta.env.VITE_APPS_SCRIPT_URL || DEFAULT_ENDPOINT
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
