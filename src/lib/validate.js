@@ -5,7 +5,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 const REQUIRED_MESSAGES = {
   service: 'Please choose what you need.',
   fullName: 'Please enter your full name.',
-  matric: 'Please enter your matric number.',
+  matric: 'Please enter the last digits of your matric number.',
   department: 'Please choose your department.',
   email: 'Please enter your email address.',
   whatsapp: 'Please enter your WhatsApp number.',
@@ -23,6 +23,10 @@ export function validateStep(step, answers) {
       continue
     }
     if (!value) continue
+    if (f.type === 'matric') {
+      if (!/^\d+$/.test(value)) errors[f.name] = 'Use digits only, e.g. 16 or 016. Don\'t type "PHY/2022/".'
+      else if (value.length > 4) errors[f.name] = 'Enter 1 to 4 digits.'
+    }
     if (f.type === 'email' && !EMAIL_RE.test(value)) errors[f.name] = "That email doesn't look right. Check for typos."
     if (f.type === 'tel') {
       const digits = value.replace(/\D/g, '')

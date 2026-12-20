@@ -80,7 +80,34 @@ export function Field({ field, value = '', onChange, error, idPrefix = '', repor
     placeholder: field.placeholder,
   }
   let control
-  if (field.type === 'textarea') control = <textarea rows={field.rows || 3} maxLength={4000} {...common} />
+  if (field.type === 'matric') {
+    const digitsOnly = /^\d{1,4}$/.test(value)
+    control = (
+      <>
+        <div className="prefixed">
+          <span className="prefix" aria-hidden="true">
+            {field.prefix}
+          </span>
+          <input
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            autoComplete="off"
+            maxLength={4}
+            {...common}
+            aria-label={`${label}, after ${field.prefix}`}
+            placeholder="016"
+            onBlur={() => /^\d{1,2}$/.test(value) && onChange(value.padStart(3, '0'))}
+          />
+        </div>
+        {digitsOnly && !error && (
+          <p className="preview">
+            Saved as <strong>{field.prefix + value.padStart(3, '0')}</strong>
+          </p>
+        )}
+      </>
+    )
+  } else if (field.type === 'textarea') control = <textarea rows={field.rows || 3} maxLength={4000} {...common} />
   else if (field.type === 'select')
     control = (
       <select {...common}>

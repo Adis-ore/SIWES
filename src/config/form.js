@@ -7,6 +7,21 @@
 //   reportLabel / reportHint -> wording used in report mode
 
 export const SERVICES = ['PowerPoint', 'Technical Report', 'Both']
+
+// Same for every student: never asked, always saved.
+export const FIXED = {
+  facultyInstitution: 'Faculty of Science, Obafemi Awolowo University, Ile-Ife',
+  level: 'Part 4',
+  session: '2025/2026',
+}
+export const FIXED_LINE = `${FIXED.facultyInstitution} | ${FIXED.level} | ${FIXED.session}`
+
+export const MATRIC_PREFIX = 'PHY/2022/'
+/** Digits typed by the student -> full matric number, e.g. "16" -> "PHY/2022/016". */
+export const fullMatric = (digits) => {
+  const d = String(digits ?? '').trim()
+  return /^\d{1,4}$/.test(d) ? MATRIC_PREFIX + d.padStart(3, '0') : ''
+}
 export const isReportMode = (answers) => answers.service === 'Technical Report' || answers.service === 'Both'
 export const isVisible = (item, report) => !item.show || (item.show === 'report' ? report : !report)
 export const labelOf = (item, report) => (report && item.reportLabel) || item.label
@@ -21,6 +36,7 @@ export const STEPS = [
     title: 'Basics',
     intro: "Let's start with you.",
     items: [
+      { kind: 'fixed', label: 'Filled in for you', text: FIXED_LINE },
       {
         name: 'service',
         label: 'What do you need?',
@@ -35,7 +51,7 @@ export const STEPS = [
         },
       },
       { name: 'fullName', label: 'Full name', required: true, autoComplete: 'name', hint: 'As it should appear on your title slide or cover page.' },
-      { name: 'matric', label: 'Matric number', required: true, hint: 'e.g. PHY/2019/123' },
+      { name: 'matric', label: 'Matric number', type: 'matric', required: true, prefix: MATRIC_PREFIX, inputMode: 'numeric', hint: 'Type only the last digits, e.g. 16 for PHY/2022/016.' },
       { name: 'department', label: 'Department', type: 'select', required: true, options: ['Physics', 'Engineering Physics'] },
       { name: 'email', label: 'Email address', type: 'email', required: true, autoComplete: 'email', inputMode: 'email' },
       { name: 'whatsapp', label: 'WhatsApp number', type: 'tel', required: true, autoComplete: 'tel', inputMode: 'tel', hint: "I'll use this to reach you. e.g. 0803 123 4567" },
@@ -44,9 +60,6 @@ export const STEPS = [
       { name: 'presentationDate', label: 'Presentation date or deadline', type: 'date', hint: 'When do you need it by?' },
 
       { kind: 'heading', show: 'report', label: 'Report cover page', hint: 'These go on the cover and title pages of your report.' },
-      { name: 'facultyInstitution', show: 'report', label: 'Faculty and institution', hint: 'e.g. Faculty of Science, University of Ilorin' },
-      { name: 'level', show: 'report', label: 'Level', half: true, hint: 'e.g. 300 Level' },
-      { name: 'session', show: 'report', label: 'Academic session', half: true, hint: 'e.g. 2025/2026' },
       { name: 'degree', show: 'report', label: 'Degree', type: 'select', options: ['B.Sc. Physics', 'B.Sc. Engineering Physics'] },
       { name: 'orgAddress', show: 'report', label: "Organization's full address", type: 'textarea', rows: 2 },
       { name: 'supervisorName', show: 'report', label: 'Industry-based supervisor: name' },
@@ -310,6 +323,8 @@ export function newItem(repeatName) {
 export function normalizeAnswers(saved = {}) {
   const out = {}
   SIMPLE_FIELDS.forEach((f) => (out[f.name] = typeof saved?.[f.name] === 'string' ? saved[f.name] : ''))
+  // Older drafts stored the whole matric number; keep only the digits after the last "/".
+  if (out.matric.includes('/')) out.matric = out.matric.split('/').pop().replace(/\D/g, '').slice(0, 4)
   REPEATS.forEach((r) => {
     const list = Array.isArray(saved?.[r.name]) ? saved[r.name].slice(0, r.max) : []
     out[r.name] = list.length ? list.map((it) => ({ ...newItem(r.name), ...it, _key: it._key || key() })) : [newItem(r.name)]
@@ -337,7 +352,8 @@ export function cleanAnswers(answers) {
       }
     }
   }
-  return out
+  out.matric = fullMatric(answers.matric)
+  return { ...out, ...FIXED }
 }
 
 /** Options for the "which activity or project is this?" dropdown. Values are stable keys. */

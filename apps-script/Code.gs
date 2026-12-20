@@ -28,6 +28,14 @@ var CONFIG = {
 };
 // =============================
 
+// Same for every student. The form never asks for these; they are always saved.
+var FIXED = {
+  facultyInstitution: 'Faculty of Science, Obafemi Awolowo University, Ile-Ife',
+  level: 'Part 4',
+  session: '2025/2026',
+};
+var MATRIC_RE = /^PHY\/2022\/\d{3,4}$/;
+
 var ID_RE = /^SIWES-[A-Z0-9]{6}$/;
 var FILENAME_RE = /^(logbook|equipment|organogram|sketch|self-photo|template)(-\d{1,2})?\.(jpg|png|webp|pdf|ppt|pptx)$/;
 var ALLOWED_MIME = [
@@ -46,14 +54,14 @@ var FIELDS = [
   ['fullName', 'Full name', 'Basics'],
   ['matric', 'Matric number', 'Basics'],
   ['department', 'Department', 'Basics'],
+  ['facultyInstitution', 'Faculty and institution', 'Basics'],
+  ['level', 'Level', 'Basics'],
+  ['session', 'Academic session', 'Basics'],
   ['email', 'Email', 'Basics'],
   ['whatsapp', 'WhatsApp', 'Basics'],
   ['startDate', 'SIWES start', 'Basics'],
   ['endDate', 'SIWES end', 'Basics'],
   ['presentationDate', 'Presentation date / deadline', 'Basics'],
-  ['facultyInstitution', 'Faculty and institution', 'Report cover page'],
-  ['level', 'Level', 'Report cover page'],
-  ['session', 'Academic session', 'Report cover page'],
   ['degree', 'Degree', 'Report cover page'],
   ['orgAddress', 'Organization full address', 'Report cover page'],
   ['supervisorName', 'Industry supervisor name', 'Supervisors'],
@@ -165,6 +173,7 @@ function handleUpload(body) {
 
 function handleSubmit(body) {
   var a = body.answers || {};
+  for (var k in FIXED) a[k] = FIXED[k];
   var problem = validateAnswers(a);
   if (problem) return fail(problem, true);
 
@@ -214,7 +223,7 @@ function handleSubmit(body) {
 function validateAnswers(a) {
   if (['PowerPoint', 'Technical Report', 'Both'].indexOf(a.service) === -1) return 'Please choose what you need.';
   if (!clean(a.fullName)) return 'Full name is required.';
-  if (!clean(a.matric)) return 'Matric number is required.';
+  if (!MATRIC_RE.test(clean(a.matric))) return 'Please enter a valid matric number (PHY/2022/ followed by digits).';
   if (['Physics', 'Engineering Physics'].indexOf(a.department) === -1) return 'Please choose your department.';
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean(a.email))) return 'Please enter a valid email address.';
   var digits = clean(a.whatsapp).replace(/\D/g, '');

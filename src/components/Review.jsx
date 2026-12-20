@@ -1,4 +1,4 @@
-import { GROUP_BY_KEY, PHOTO_GROUPS, activityLabel, isVisible, labelOf, showsCaption } from '../config/form.js'
+import { GROUP_BY_KEY, PHOTO_GROUPS, activityLabel, fullMatric, isVisible, labelOf, showsCaption } from '../config/form.js'
 import { isDocMime } from '../lib/files.js'
 import { useForm } from './FormContext.js'
 import { Icon, STEP_ICONS } from './Icons.jsx'
@@ -25,7 +25,9 @@ function Row({ label, value }) {
 function StepSummary({ step, report, answers }) {
   return (step.items || [])
     .filter((item) => isVisible(item, report) && item.kind !== 'heading' && item.kind !== 'upload')
-    .map((item) => {
+    .map((item, idx) => {
+      if (item.kind === 'fixed') return <Row key={`fixed${idx}`} label="Faculty, institution, level, session" value={item.text} />
+      if (item.type === 'matric') return <Row key={item.name} label={item.label} value={fullMatric(answers.matric) || null} />
       if (item.kind === 'repeat') {
         const filled = answers[item.name].filter((it) => Object.entries(it).some(([k, v]) => k !== '_key' && String(v).trim()))
         if (!filled.length) return <Row key={item.name} label={`${item.itemTitle}s`} value={null} />

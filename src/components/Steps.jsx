@@ -3,6 +3,7 @@ import { Field } from './Field.jsx'
 import { FileGroup } from './FileGroup.jsx'
 import { useForm } from './FormContext.js'
 import { Repeatable } from './Repeatable.jsx'
+import { Icon } from './Icons.jsx'
 
 export function StepFields({ step }) {
   const { answers, report, errors, setField } = useForm()
@@ -14,6 +15,16 @@ export function StepFields({ step }) {
           <div key={`h${i}`} className="subheading">
             <h2>{item.label}</h2>
             {item.hint && <p className="hint">{item.hint}</p>}
+          </div>
+        )
+      if (item.kind === 'fixed')
+        return (
+          <div key={`f${i}`} className="fixed-line">
+            <Icon name="building" size={18} />
+            <div>
+              <span className="fixed-label">{item.label}</span>
+              <span>{item.text}</span>
+            </div>
           </div>
         )
       if (item.kind === 'repeat') return <Repeatable key={item.name} spec={item} />
